@@ -1,3 +1,5 @@
+import json
+import os
 import requests
 from typing import Any
 from config import (
@@ -20,12 +22,13 @@ _ERROR_HINTS = {
 
 class FacebookAPI:
     # Generic Graph API request method
-    def _request(self, method: str, endpoint: str, params: dict[str, Any], json: dict[str, Any] = None) -> dict[str, Any]:
+    def _request(self, method: str, endpoint: str, params: dict[str, Any], json: dict[str, Any] = None,
+                 files: dict[str, Any] = None, timeout: int = REQUEST_TIMEOUT) -> dict[str, Any]:
         url = f"{GRAPH_API_BASE_URL}/{endpoint}"
         params = dict(params)
         params.setdefault("access_token", PAGE_ACCESS_TOKEN)
         try:
-            response = requests.request(method, url, params=params, json=json, timeout=REQUEST_TIMEOUT)
+            response = requests.request(method, url, params=params, json=json, files=files, timeout=timeout)
         except requests.RequestException as e:
             return {"error": {"message": f"Network error calling Graph API: {e}", "type": "NetworkError"}}
         try:
@@ -110,7 +113,28 @@ class FacebookAPI:
             "caption": caption
         }
         return self._request("POST", f"{PAGE_ID}/photos", params)
-    
+
+    def upload_unpublished_photo(self, path: str, temporary: bool = False) -> dict[str, Any]:
+        """Upload a local image file to the Page without publishing it, so it can be
+        attached to a feed post. `temporary` is required for photos in scheduled posts."""
+        params: dict[str, Any] = {"published": "false"}
+        if temporary:
+            params["temporary"] = "true"
+        with open(path, "rb") as f:
+            return self._request("POST", f"{PAGE_ID}/photos", params,
+                                 files={"source": (os.path.basename(path), f)},
+                                 timeout=max(REQUEST_TIMEOUT, 120))
+
+    def post_with_media(self, message: str, media_ids: list[str], publish_time: int = None) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "message": message,
+            "attached_media": json.dumps([{"media_fbid": mid} for mid in media_ids]),
+        }
+        if publish_time is not None:
+            params["published"] = "false"
+            params["scheduled_publish_time"] = publish_time
+        return self._request("POST", f"{PAGE_ID}/feed", params)
+
     def send_dm_to_user(self, user_id: str, message: str) -> dict[str, Any]:
         payload = {
             "recipient": {"id": user_id},

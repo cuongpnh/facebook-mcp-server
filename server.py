@@ -254,6 +254,16 @@ def post_image_to_facebook(image_url: str, caption: str) -> dict[str, Any]:
     return manager.post_image_to_facebook(image_url, caption)
 
 @mcp.tool()
+def post_local_images_to_facebook(image_paths: list[str], message: str, publish_time: int | None = None) -> dict[str, Any]:
+    """Post one or more images from local files (up to 10) with a message to the Facebook page.
+    Use this when the images are on this computer rather than at a public URL.
+    Input: image_paths (list of absolute file paths), message (str),
+           publish_time (optional Unix timestamp, 10 minutes to 30 days ahead, to schedule instead of publishing now)
+    Output: dict with the post ID, or an error (nothing is posted if any upload fails)
+    """
+    return manager.post_local_images(image_paths, message, publish_time)
+
+@mcp.tool()
 def send_dm_to_user(user_id: str, message: str) -> dict[str, Any]:
     """Send a direct message to a user.
     Input: user_id (str), message (str)

@@ -1,5 +1,10 @@
+import os
 from typing import Any
 from facebook_api import FacebookAPI
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".tif", ".webp", ".heif"}
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # Facebook's photo upload limit
+MAX_LOCAL_IMAGES = 10
 
 
 class Manager:
@@ -117,6 +122,37 @@ class Manager:
 
     def post_image_to_facebook(self, image_url: str, caption: str) -> dict[str, Any]:
         return self.api.post_image_to_facebook(image_url, caption)
+
+    def post_local_images(self, image_paths: list[str], message: str, publish_time: int = None) -> dict[str, Any]:
+        """Upload local image files and publish (or schedule) one post with all of them.
+        Nothing is posted unless every file uploads; already-uploaded photos are then removed."""
+        if not image_paths:
+            return {"error": {"message": "image_paths is empty."}}
+        if len(image_paths) > MAX_LOCAL_IMAGES:
+            return {"error": {"message": f"At most {MAX_LOCAL_IMAGES} images per post."}}
+        paths = [os.path.abspath(os.path.expanduser(p)) for p in image_paths]
+        for p in paths:
+            if not os.path.isfile(p):
+                return {"error": {"message": f"File not found: {p}"}}
+            if os.path.splitext(p)[1].lower() not in IMAGE_EXTENSIONS:
+                return {"error": {"message": f"Not a supported image type ({', '.join(sorted(IMAGE_EXTENSIONS))}): {p}"}}
+            if os.path.getsize(p) > MAX_IMAGE_BYTES:
+                return {"error": {"message": f"File is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB: {p}"}}
+
+        media_ids: list[str] = []
+        for p in paths:
+            res = self.api.upload_unpublished_photo(p, temporary=publish_time is not None)
+            if "id" not in res:
+                for mid in media_ids:
+                    self.api.delete_post(mid)
+                return {"error": {"message": f"Upload failed for {p}", "detail": res.get("error", res)}}
+            media_ids.append(res["id"])
+
+        result = self.api.post_with_media(message, media_ids, publish_time)
+        if "id" not in result:
+            for mid in media_ids:
+                self.api.delete_post(mid)
+        return result
 
     def send_dm_to_user(self, user_id: str, message: str) -> dict[str, Any]:
         return self.api.send_dm_to_user(user_id, message)
