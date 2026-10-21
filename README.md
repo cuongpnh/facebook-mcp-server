@@ -37,11 +37,13 @@ This MCP provides a suite of AI-callable tools that connect directly to a Facebo
 | `filter_negative_comments`       | Filter out comments with negative sentiment keywords.               |
 | `get_number_of_comments`         | Count the number of comments on a post.                             |
 | `get_number_of_likes`            | Count the number of likes on a post.                                |
-| `get_post_impressions`           | Get total impressions on a post.                                    |
-| `get_post_impressions_unique`    | Get number of unique users who saw the post.                        |
+| `get_post_media_views` | Get total media views (replaces deprecated `post_impressions`). |
+| `get_post_unique_viewers` | Get unique viewers (replaces deprecated `post_impressions_unique`). |
+| `get_post_impressions` | Legacy alias → `get_post_media_views`. |
+| `get_post_impressions_unique` | Legacy alias → `get_post_unique_viewers`. |
 | `get_post_impressions_paid`      | Get number of paid impressions on the post.                         |
 | `get_post_impressions_organic`   | Get number of organic impressions on the post.                      |
-| `get_post_engaged_users`         | Get number of users who engaged with the post.                      |
+| `get_post_clicks_by_type` | Clicks broken down by type (replaces removed `post_engaged_users`). |
 | `get_post_clicks`                | Get number of clicks on the post.                                   |
 | `get_post_reactions_like_total`  | Get total number of 'Like' reactions.                               |
 | `get_post_top_commenters`        | Get the top commenters on a post.                                   |
@@ -58,7 +60,8 @@ This MCP provides a suite of AI-callable tools that connect directly to a Facebo
 | `get_comment_replies`            | Get all replies to a specific comment.                      |
 | `get_post_permalink`             | Get the permalink URL of a post.                            |
 | `get_scheduled_posts`            | List all scheduled (unpublished) posts on the Page.         |
-| `get_page_info`                  | Get extended Page details (name, about, category, website). |
+| `get_page_info` | Get extended Page details (name, about, category, website). |
+| `check_token_status` | Check whether the Page token is valid, its expiry and scopes. |
 
 ---
 
@@ -92,7 +95,20 @@ You can obtain these from  https://developers.facebook.com/tools/explorer
 ```bash
 FACEBOOK_ACCESS_TOKEN=your_facebook_page_access_token
 FACEBOOK_PAGE_ID=your_page_id
+# optional, for check_token_status and refresh_token.py
+FACEBOOK_APP_ID=your_app_id
+FACEBOOK_APP_SECRET=your_app_secret
 ```
+
+### 4. Get a Page token that doesn't expire (recommended)
+
+Tokens copied straight from Graph API Explorer expire within hours. Run once:
+
+```
+python refresh_token.py <short_lived_user_token>
+```
+
+It exchanges your token for a long-lived one, fetches the Page token (which has no expiry) and writes it to `.env`. See the docstring in `refresh_token.py` for the permissions to tick.
 
 ## 🧩 Using with Claude Desktop
 To set up the FacebookMCP in Clade:
@@ -106,8 +122,12 @@ To set up the FacebookMCP in Clade:
   "command": "uv",
   "args": [
     "run",
-    "--with",
-    "mcp[cli]",
+    "--with", "mcp",
+    "--with", "requests",
+    "--with", "python-dotenv",
+    "--directory", "/path/to/facebook-mcp-server",
+    "python", "server.py"
+  ]",
     "--with",
     "requests",
     "mcp",
@@ -122,6 +142,20 @@ To set up the FacebookMCP in Clade:
 ## ✅ You’re Ready to Go!
 
 That’s it — your Facebook MCP server is now fully configured and ready to power Claude Desktop. You can now post, moderate, and measure engagement all through natural language prompts!
+
+---
+
+## 📝 Changes in this fork (Oct 2026)
+
+- **Graph API v22.0 → v25.0** (override with `FACEBOOK_GRAPH_API_VERSION`).
+- **Insights fixed for Meta's June 15, 2026 deprecation:** `post_impressions` → `post_media_view`, `post_impressions_unique` → `post_total_media_view_unique`. The new numbers use a different methodology, so they won't match old impressions/reach 1:1.
+- Removed `get_post_engaged_users` (metric no longer exists); use `get_post_clicks_by_type` instead.
+- `get_post_insights` no longer fails entirely when one metric is rejected; bad metrics are listed under `errors`.
+- `get_post_reactions_breakdown` uses the single `post_reactions_by_type_total` metric.
+- `get_number_of_comments` now returns the real total instead of only the first page.
+- Works with **mcp 2.x** (where `FastMCP` was renamed) as well as 1.x; runs directly with `python server.py`.
+- Clearer errors: expired token, missing permissions and rate limits come back with a `hint`; requests have a timeout.
+- New `refresh_token.py` script and `check_token_status` tool.
 
 ---
 
