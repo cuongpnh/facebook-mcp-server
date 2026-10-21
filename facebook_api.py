@@ -1,15 +1,41 @@
 import requests
 from typing import Any
-from config import GRAPH_API_BASE_URL, PAGE_ID, PAGE_ACCESS_TOKEN
+from config import (
+    GRAPH_API_BASE_URL, PAGE_ID, PAGE_ACCESS_TOKEN,
+    APP_ID, APP_SECRET, REQUEST_TIMEOUT,
+)
+
+# Graph API error codes worth explaining to the agent/user
+_ERROR_HINTS = {
+    190: "Access token is invalid or expired. Generate a new Page token (see refresh_token.py) and update FACEBOOK_ACCESS_TOKEN in .env.",
+    100: "Invalid parameter. For insights calls this usually means the metric was deprecated by Meta.",
+    10: "Permission denied. Check the token has the required permissions (pages_manage_posts, pages_read_engagement, pages_manage_engagement, read_insights).",
+    200: "Permission denied. Check the token has the required permissions and you are an admin/editor of the Page.",
+    4: "App-level rate limit reached. Wait a bit and retry.",
+    17: "User-level rate limit reached. Wait a bit and retry.",
+    32: "Page-level rate limit reached. Wait a bit and retry.",
+    613: "Rate limit reached. Wait a bit and retry.",
+}
 
 
 class FacebookAPI:
     # Generic Graph API request method
     def _request(self, method: str, endpoint: str, params: dict[str, Any], json: dict[str, Any] = None) -> dict[str, Any]:
         url = f"{GRAPH_API_BASE_URL}/{endpoint}"
-        params["access_token"] = PAGE_ACCESS_TOKEN
-        response = requests.request(method, url, params=params, json=json)
-        return response.json()
+        params = dict(params)
+        params.setdefault("access_token", PAGE_ACCESS_TOKEN)
+        try:
+            response = requests.request(method, url, params=params, json=json, timeout=REQUEST_TIMEOUT)
+        except requests.RequestException as e:
+            return {"error": {"message": f"Network error calling Graph API: {e}", "type": "NetworkError"}}
+        try:
+            data = response.json()
+        except ValueError:
+            return {"error": {"message": f"Non-JSON response (HTTP {response.status_code})", "body": response.text[:500]}}
+        err = data.get("error") if isinstance(data, dict) else None
+        if err and err.get("code") in _ERROR_HINTS:
+            err["hint"] = _ERROR_HINTS[err["code"]]
+        return data
 
     def post_message(self, message: str) -> dict[str, Any]:
         return self._request("POST", f"{PAGE_ID}/feed", {"message": message})
@@ -41,8 +67,42 @@ class FacebookAPI:
         return self._request("GET", f"{post_id}/insights", {"metric": metric, "period": period})
 
     def get_bulk_insights(self, post_id: str, metrics: list[str], period: str = "lifetime") -> dict[str, Any]:
-        metric_str = ",".join(metrics)
-        return self.get_insights(post_id, metric_str, period)
+        """Fetch several metrics in one call. If Meta rejects the batch (one bad metric
+        fails the whole request), fall back to one call per metric so the valid ones
+        still come back and the invalid ones are reported in `errors`."""
+        result = self.get_insights(post_id, ",".join(metrics), period)
+        if "error" not in result:
+            return result
+        data, errors = [], {}
+        for m in metrics:
+            r = self.get_insights(post_id, m, period)
+            if "error" in r:
+                errors[m] = r["error"].get("message")
+            else:
+                data.extend(r.get("data", []))
+        out: dict[str, Any] = {"data": data}
+        if errors:
+            out["errors"] = errors
+        return out
+
+    def get_comment_count(self, post_id: str) -> int:
+        data = self._request("GET", post_id, {"fields": "comments.summary(true).limit(0)"})
+        return data.get("comments", {}).get("summary", {}).get("total_count", 0)
+
+    def debug_token(self) -> dict[str, Any]:
+        """Inspect the configured Page token (validity, expiry, scopes).
+        Requires FACEBOOK_APP_ID and FACEBOOK_APP_SECRET."""
+        if not (APP_ID and APP_SECRET):
+            me = self._request("GET", "me", {"fields": "id,name"})
+            return {
+                "valid": "error" not in me,
+                "page": me,
+                "note": "Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in .env to see expiry and scopes.",
+            }
+        return self._request("GET", "debug_token", {
+            "input_token": PAGE_ACCESS_TOKEN,
+            "access_token": f"{APP_ID}|{APP_SECRET}",
+        })
 
     def post_image_to_facebook(self, image_url: str, caption: str) -> dict[str, Any]:
         params = {

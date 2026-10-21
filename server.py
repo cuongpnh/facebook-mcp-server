@@ -1,4 +1,7 @@
-from mcp.server.fastmcp import FastMCP
+try:  # mcp >= 2.0 renamed FastMCP to MCPServer
+    from mcp.server.mcpserver import MCPServer as FastMCP
+except ImportError:  # mcp 1.x
+    from mcp.server.fastmcp import FastMCP
 from manager import Manager
 from typing import Any
 
@@ -99,25 +102,47 @@ def get_number_of_likes(post_id: str) -> int:
 
 @mcp.tool()
 def get_post_insights(post_id: str) -> dict[str, Any]:
-    """Fetch all insights metrics (impressions, reactions, clicks, etc).
+    """Fetch the main insights for a post in one call: media views, unique viewers,
+    paid/organic impressions, clicks and reactions by type. Any metric Meta rejects
+    is listed under `errors` instead of failing the whole call.
     Input: post_id (str)
     Output: dict with multiple metrics and their values
     """
     return manager.get_post_insights(post_id)
 
 @mcp.tool()
-def get_post_impressions(post_id: str) -> dict[str, Any]:
-    """Fetch total impressions of a post.
+def get_post_media_views(post_id: str) -> dict[str, Any]:
+    """Fetch total media views of a post (post_media_view). This is Meta's
+    replacement for the deprecated post_impressions metric.
     Input: post_id (str)
-    Output: dict with total impression count
+    Output: dict with total view count
+    """
+    return manager.get_post_media_views(post_id)
+
+@mcp.tool()
+def get_post_unique_viewers(post_id: str) -> dict[str, Any]:
+    """Fetch unique viewers of a post (post_total_media_view_unique). This is Meta's
+    replacement for the deprecated post_impressions_unique (reach) metric.
+    Input: post_id (str)
+    Output: dict with unique viewer count
+    """
+    return manager.get_post_unique_viewers(post_id)
+
+@mcp.tool()
+def get_post_impressions(post_id: str) -> dict[str, Any]:
+    """Legacy alias of get_post_media_views. Meta deprecated post_impressions, so
+    this now returns post_media_view (total views) instead.
+    Input: post_id (str)
+    Output: dict with total view count
     """
     return manager.get_post_impressions(post_id)
 
 @mcp.tool()
 def get_post_impressions_unique(post_id: str) -> dict[str, Any]:
-    """Fetch unique impressions of a post.
+    """Legacy alias of get_post_unique_viewers. Meta deprecated
+    post_impressions_unique, so this now returns post_total_media_view_unique.
     Input: post_id (str)
-    Output: dict with unique impression count
+    Output: dict with unique viewer count
     """
     return manager.get_post_impressions_unique(post_id)
 
@@ -138,20 +163,31 @@ def get_post_impressions_organic(post_id: str) -> dict[str, Any]:
     return manager.get_post_impressions_organic(post_id)
 
 @mcp.tool()
-def get_post_engaged_users(post_id: str) -> dict[str, Any]:
-    """Fetch number of engaged users.
-    Input: post_id (str)
-    Output: dict with engagement count
-    """
-    return manager.get_post_engaged_users(post_id)
-
-@mcp.tool()
 def get_post_clicks(post_id: str) -> dict[str, Any]:
     """Fetch number of post clicks.
     Input: post_id (str)
     Output: dict with click count
     """
     return manager.get_post_clicks(post_id)
+
+@mcp.tool()
+def get_post_clicks_by_type(post_id: str) -> dict[str, Any]:
+    """Fetch post clicks broken down by type (link clicks, photo views, other).
+    Use this as the closest replacement for the removed post_engaged_users metric.
+    Input: post_id (str)
+    Output: dict with click counts per type
+    """
+    return manager.get_post_clicks_by_type(post_id)
+
+@mcp.tool()
+def check_token_status() -> dict[str, Any]:
+    """Check whether the configured Page access token is valid, when it expires
+    and which permissions it has. Expiry/scopes need FACEBOOK_APP_ID and
+    FACEBOOK_APP_SECRET in .env; without them it only checks validity.
+    Input: None
+    Output: dict with token info
+    """
+    return manager.check_token_status()
 
 @mcp.tool()
 def get_post_reactions_like_total(post_id: str) -> dict[str, Any]:
@@ -259,7 +295,8 @@ def get_post_share_count(post_id: str) -> int:
 
 @mcp.tool()
 def get_post_reactions_breakdown(post_id: str) -> dict[str, Any]:
-    """Get counts for all reaction types on a post."""
+    """Get counts for all reaction types on a post in one call
+    (uses post_reactions_by_type_total), e.g. {"like": 10, "love": 3}."""
     return manager.get_post_reactions_breakdown(post_id)
 
 
@@ -304,3 +341,7 @@ def get_page_info() -> dict[str, Any]:
     """Get extended information about the Facebook Page."""
     return manager.get_page_info()
 
+
+
+if __name__ == "__main__":
+    mcp.run()

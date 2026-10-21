@@ -38,25 +38,40 @@ class Manager:
         return [c for c in comments.get("data", []) if any(k in c.get("message", "").lower() for k in keywords)]
 
     def get_number_of_comments(self, post_id: str) -> int:
-        return len(self.api.get_comments(post_id).get("data", []))
+        # summary(true) gives the real total; the old version only counted the first page
+        return self.api.get_comment_count(post_id)
 
     def get_number_of_likes(self, post_id: str) -> int:
         return self.api._request("GET", post_id, {"fields": "likes.summary(true)"}).get("likes", {}).get("summary", {}).get("total_count", 0)
 
+    # --- Insights -----------------------------------------------------------
+    # Meta deprecated post_impressions / post_impressions_unique (Graph API v25,
+    # enforced for all versions from 2026-06-15) and removed post_engaged_users
+    # earlier. Replacements: post_media_view (total views) and
+    # post_total_media_view_unique (unique viewers). Not 1:1 with the old
+    # impressions/reach numbers — different methodology.
+
     def get_post_insights(self, post_id: str) -> dict[str, Any]:
         metrics = [
-            "post_impressions", "post_impressions_unique", "post_impressions_paid",
-            "post_impressions_organic", "post_engaged_users", "post_clicks",
-            "post_reactions_like_total", "post_reactions_love_total", "post_reactions_wow_total",
-            "post_reactions_haha_total", "post_reactions_sorry_total", "post_reactions_anger_total",
+            "post_media_view", "post_total_media_view_unique",
+            "post_impressions_paid", "post_impressions_organic",
+            "post_clicks", "post_reactions_by_type_total",
         ]
         return self.api.get_bulk_insights(post_id, metrics)
-    
+
+    def get_post_media_views(self, post_id: str) -> dict[str, Any]:
+        return self.api.get_insights(post_id, "post_media_view")
+
+    def get_post_unique_viewers(self, post_id: str) -> dict[str, Any]:
+        return self.api.get_insights(post_id, "post_total_media_view_unique")
+
+    # Old names kept so existing prompts/workflows don't break; they now map to
+    # the replacement metrics.
     def get_post_impressions(self, post_id: str) -> dict[str, Any]:
-        return self.api.get_insights(post_id, "post_impressions")
+        return self.get_post_media_views(post_id)
 
     def get_post_impressions_unique(self, post_id: str) -> dict[str, Any]:
-        return self.api.get_insights(post_id, "post_impressions_unique")
+        return self.get_post_unique_viewers(post_id)
 
     def get_post_impressions_paid(self, post_id: str) -> dict[str, Any]:
         return self.api.get_insights(post_id, "post_impressions_paid")
@@ -64,11 +79,14 @@ class Manager:
     def get_post_impressions_organic(self, post_id: str) -> dict[str, Any]:
         return self.api.get_insights(post_id, "post_impressions_organic")
 
-    def get_post_engaged_users(self, post_id: str) -> dict[str, Any]:
-        return self.api.get_insights(post_id, "post_engaged_users")
-
     def get_post_clicks(self, post_id: str) -> dict[str, Any]:
         return self.api.get_insights(post_id, "post_clicks")
+
+    def get_post_clicks_by_type(self, post_id: str) -> dict[str, Any]:
+        return self.api.get_insights(post_id, "post_clicks_by_type")
+
+    def check_token_status(self) -> dict[str, Any]:
+        return self.api.debug_token()
 
     def get_post_reactions_like_total(self, post_id: str) -> dict[str, Any]:
         return self.api.get_insights(post_id, "post_reactions_like_total")
@@ -117,21 +135,14 @@ class Manager:
 
     def get_post_reactions_breakdown(self, post_id: str) -> dict[str, Any]:
         """Return counts for all reaction types on a post."""
-        metrics = [
-            "post_reactions_like_total",
-            "post_reactions_love_total",
-            "post_reactions_wow_total",
-            "post_reactions_haha_total",
-            "post_reactions_sorry_total",
-            "post_reactions_anger_total",
-        ]
-        raw = self.api.get_bulk_insights(post_id, metrics)
-        results: dict[str, Any] = {}
+        # One metric returns every reaction type, e.g. {"like": 10, "love": 3, ...}
+        raw = self.api.get_insights(post_id, "post_reactions_by_type_total")
+        if "error" in raw:
+            return raw
         for item in raw.get("data", []):
-            name = item.get("name")
-            value = item.get("values", [{}])[0].get("value")
-            results[name] = value
-        return results
+            if item.get("name") == "post_reactions_by_type_total":
+                return item.get("values", [{}])[0].get("value") or {}
+        return {}
 
     def bulk_delete_comments(self, comment_ids: list[str]) -> list[dict[str, Any]]:
         """Delete multiple comments and return their results."""
