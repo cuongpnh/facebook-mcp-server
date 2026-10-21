@@ -25,6 +25,14 @@ def reply_to_comment(post_id: str, comment_id: str, message: str) -> dict[str, A
     return manager.reply_to_comment(post_id, comment_id, message)
 
 @mcp.tool()
+def comment_on_post(post_id: str, message: str) -> dict[str, Any]:
+    """Add a top-level comment, as the Page, on a post (e.g. a link in the first comment).
+    Input: post_id (str), message (str)
+    Output: dict with the new comment ID
+    """
+    return manager.comment_on_post(post_id, message)
+
+@mcp.tool()
 def get_page_posts() -> dict[str, Any]:
     """Fetch the most recent posts on the Page.
     Input: None

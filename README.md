@@ -27,6 +27,7 @@ This MCP provides a suite of AI-callable tools that connect directly to a Facebo
 |----------------------------------|---------------------------------------------------------------------|
 | `post_to_facebook`               | Create a new Facebook post with a message.                          |
 | `reply_to_comment`               | Reply to a specific comment on a post.                              |
+| `comment_on_post`                | Add a top-level comment as the Page (e.g. link in first comment).   |
 | `get_page_posts`                 | Retrieve recent posts from the Page.                                |
 | `get_post_comments`              | Fetch comments on a given post.                                     |
 | `delete_post`                    | Delete a specific post by ID.                                       |

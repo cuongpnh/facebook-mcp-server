@@ -46,6 +46,9 @@ class FacebookAPI:
     def reply_to_comment(self, comment_id: str, message: str) -> dict[str, Any]:
         return self._request("POST", f"{comment_id}/comments", {"message": message})
 
+    def comment_on_post(self, post_id: str, message: str) -> dict[str, Any]:
+        return self._request("POST", f"{post_id}/comments", {"message": message})
+
     def get_posts(self) -> dict[str, Any]:
         return self._request("GET", f"{PAGE_ID}/posts", {"fields": "id,message,created_time"})
 

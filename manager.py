@@ -17,6 +17,9 @@ class Manager:
     def reply_to_comment(self, post_id: str, comment_id: str, message: str) -> dict[str, Any]:
         return self.api.reply_to_comment(comment_id, message)
 
+    def comment_on_post(self, post_id: str, message: str) -> dict[str, Any]:
+        return self.api.comment_on_post(post_id, message)
+
     def get_page_posts(self) -> dict[str, Any]:
         return self.api.get_posts()
 
