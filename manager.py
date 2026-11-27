@@ -5,6 +5,8 @@ from facebook_api import FacebookAPI
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".tif", ".webp", ".heif"}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # Facebook's photo upload limit
 MAX_LOCAL_IMAGES = 10
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
+MAX_REEL_BYTES = 1024 * 1024 * 1024  # Reels upload limit (1 GB)
 
 
 class Manager:
@@ -156,6 +158,32 @@ class Manager:
             for mid in media_ids:
                 self.api.delete_post(mid)
         return result
+
+    def post_local_reel(self, video_path: str, description: str, publish_time: int = None) -> dict[str, Any]:
+        """Upload a local vertical video and publish (or schedule) it as a Page Reel."""
+        path = os.path.abspath(os.path.expanduser(video_path))
+        if not os.path.isfile(path):
+            return {"error": {"message": f"File not found: {path}"}}
+        if os.path.splitext(path)[1].lower() not in VIDEO_EXTENSIONS:
+            return {"error": {"message": f"Not a supported video type ({', '.join(sorted(VIDEO_EXTENSIONS))}): {path}"}}
+        if os.path.getsize(path) > MAX_REEL_BYTES:
+            return {"error": {"message": f"File is larger than 1 GB: {path}"}}
+
+        start = self.api.start_reel_upload()
+        video_id = start.get("video_id")
+        if not video_id:
+            return {"error": {"message": "Could not start Reel upload", "detail": start.get("error", start)}}
+        upload = self.api.upload_reel_file(video_id, path)
+        if not upload.get("success"):
+            return {"error": {"message": "Video upload failed", "video_id": video_id, "detail": upload.get("error", upload)}}
+        result = self.api.finish_reel_upload(video_id, description, publish_time)
+        if not result.get("success"):
+            return {"error": {"message": "Could not publish Reel", "video_id": video_id, "detail": result.get("error", result)}}
+        return {"success": True, "video_id": video_id, "scheduled_publish_time": publish_time,
+                "note": "Meta processes the video for a few minutes; check with get_reel_status."}
+
+    def get_reel_status(self, video_id: str) -> dict[str, Any]:
+        return self.api.get_video_status(video_id)
 
     def send_dm_to_user(self, user_id: str, message: str) -> dict[str, Any]:
         return self.api.send_dm_to_user(user_id, message)

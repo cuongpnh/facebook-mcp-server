@@ -272,6 +272,24 @@ def post_local_images_to_facebook(image_paths: list[str], message: str, publish_
     return manager.post_local_images(image_paths, message, publish_time)
 
 @mcp.tool()
+def post_local_reel(video_path: str, description: str, publish_time: int | None = None) -> dict[str, Any]:
+    """Post a local video file as a Reel on the Facebook page, now or scheduled.
+    Reels must be vertical 9:16, 3-90 seconds, at least 540x960, 24-60 fps (.mp4/.mov).
+    Input: video_path (absolute file path), description (caption text),
+           publish_time (optional Unix timestamp, 10 minutes to 30 days ahead, to schedule instead of publishing now)
+    Output: dict with the Reel's video_id (comment on it with comment_on_post using that ID), or an error
+    """
+    return manager.post_local_reel(video_path, description, publish_time)
+
+@mcp.tool()
+def get_reel_status(video_id: str) -> dict[str, Any]:
+    """Check a Reel's upload/processing/publishing status and its permalink.
+    Input: video_id (str)
+    Output: dict with status, permalink_url and post_id when available
+    """
+    return manager.get_reel_status(video_id)
+
+@mcp.tool()
 def send_dm_to_user(user_id: str, message: str) -> dict[str, Any]:
     """Send a direct message to a user.
     Input: user_id (str), message (str)

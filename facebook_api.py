@@ -3,7 +3,7 @@ import os
 import requests
 from typing import Any
 from config import (
-    GRAPH_API_BASE_URL, PAGE_ID, PAGE_ACCESS_TOKEN,
+    GRAPH_API_BASE_URL, GRAPH_API_VERSION, PAGE_ID, PAGE_ACCESS_TOKEN,
     APP_ID, APP_SECRET, REQUEST_TIMEOUT,
 )
 
@@ -137,6 +137,45 @@ class FacebookAPI:
             params["published"] = "false"
             params["scheduled_publish_time"] = publish_time
         return self._request("POST", f"{PAGE_ID}/feed", params)
+
+    def start_reel_upload(self) -> dict[str, Any]:
+        """Phase 1 of a Reel upload: returns video_id and upload_url."""
+        return self._request("POST", f"{PAGE_ID}/video_reels", {"upload_phase": "start"})
+
+    def upload_reel_file(self, video_id: str, path: str) -> dict[str, Any]:
+        """Phase 2: send the video bytes to Meta's resumable upload host."""
+        url = f"https://rupload.facebook.com/video-upload/{GRAPH_API_VERSION}/{video_id}"
+        headers = {
+            "Authorization": f"OAuth {PAGE_ACCESS_TOKEN}",
+            "offset": "0",
+            "file_size": str(os.path.getsize(path)),
+        }
+        try:
+            with open(path, "rb") as f:
+                response = requests.post(url, headers=headers, data=f, timeout=max(REQUEST_TIMEOUT, 600))
+        except requests.RequestException as e:
+            return {"error": {"message": f"Network error uploading video: {e}", "type": "NetworkError"}}
+        try:
+            return response.json()
+        except ValueError:
+            return {"error": {"message": f"Non-JSON response (HTTP {response.status_code})", "body": response.text[:500]}}
+
+    def finish_reel_upload(self, video_id: str, description: str, publish_time: int = None) -> dict[str, Any]:
+        """Phase 3: publish the uploaded Reel now, or schedule it."""
+        params: dict[str, Any] = {
+            "upload_phase": "finish",
+            "video_id": video_id,
+            "description": description,
+        }
+        if publish_time is not None:
+            params["video_state"] = "SCHEDULED"
+            params["scheduled_publish_time"] = publish_time
+        else:
+            params["video_state"] = "PUBLISHED"
+        return self._request("POST", f"{PAGE_ID}/video_reels", params)
+
+    def get_video_status(self, video_id: str) -> dict[str, Any]:
+        return self._request("GET", video_id, {"fields": "status,permalink_url,post_id"})
 
     def send_dm_to_user(self, user_id: str, message: str) -> dict[str, Any]:
         payload = {
